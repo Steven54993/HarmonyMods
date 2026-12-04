@@ -1,0 +1,85 @@
+
+name: Build FakePopulation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Download SteamCMD
+        shell: pwsh
+        run: |
+          $url = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip"
+          Invoke-WebRequest $url -OutFile "$env:TEMP\steamcmd.zip"
+          New-Item -ItemType Directory -Force C:\steamcmd | Out-Null
+          Expand-Archive "$env:TEMP\steamcmd.zip" C:\steamcmd -Force
+
+      - name: Install Rust Dedicated Server
+        shell: pwsh
+        run: |
+          $rustRoot = "C:\RustDedicated"
+          New-Item -ItemType Directory -Force $rustRoot | Out-Null
+
+          & C:\steamcmd\steamcmd.exe `
+            +force_install_dir $rustRoot `
+            +login anonymous `
+            +app_update 258550 validate `
+            +quit
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Rust Dedicated Server download failed."
+          }
+
+          $managed = Join-Path $rustRoot "RustDedicated_Data\Managed"
+
+          if (!(Test-Path "$managed\Assembly-CSharp.dll")) {
+            throw "Rust game assemblies were not found."
+          }
+
+      - name: Fix project references
+        shell: pwsh
+        run: |
+          $project = "FakePopulation/FakePopulation/FakePopulation.csproj"
+          $managed = "C:\RustDedicated\RustDedicated_Data\Managed"
+
+          if (!(Test-Path $project)) {
+            throw "FakePopulation project file not found."
+          }
+
+          $content = Get-Content $project -Raw
+          $content = $content.Replace(
+            'D:\!RustServer\RustDedicated_Data\Managed',
+            $managed
+          )
+
+          Set-Content -Path $project -Value $content -Encoding UTF8
+
+      - name: Build FakePopulation
+        shell: pwsh
+        run: |
+          dotnet build FakePopulation/FakePopulation/FakePopulation.csproj -c Release
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "FakePopulation compilation failed."
+          }
+
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: FakePopulation
+          path: FakePopulation/FakePopulation/bin/Release/net48/FakePopulation.dll
+          if-no-files-found: error
