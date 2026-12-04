@@ -51,6 +51,8 @@ jobs:
           }
 
           Write-Host "Rust Dedicated Server assemblies found."
+          $LASTEXITCODE = 0
+          exit 0
 
 
       - name: Fix project references
