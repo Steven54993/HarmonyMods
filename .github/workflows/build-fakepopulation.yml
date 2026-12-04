@@ -40,15 +40,18 @@ jobs:
             +app_update 258550 validate `
             +quit
 
-          if ($LASTEXITCODE -ne 0) {
-            throw "Rust Dedicated Server download failed."
-          }
-
           $managed = Join-Path $rustRoot "RustDedicated_Data\Managed"
 
           if (!(Test-Path "$managed\Assembly-CSharp.dll")) {
+            Write-Host "Rust Dedicated Server files:"
+            Get-ChildItem $rustRoot -Recurse -Filter Assembly-CSharp.dll |
+              Select-Object -ExpandProperty FullName
+
             throw "Rust game assemblies were not found."
           }
+
+          Write-Host "Rust Dedicated Server assemblies found."
+
 
       - name: Fix project references
         shell: pwsh
